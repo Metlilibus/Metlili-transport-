@@ -1,0 +1,28 @@
+workflows:
+  android-apk:
+    name: Build Android APK
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+    scripts:
+      - name: Generate Android structure and permissions
+        script: |
+          mv pubspec.yaml _pubspec.yaml.bak
+          mv lib/main.dart lib/_saved_main.dart
+          flutter create --project-name metlili_transport --org dz.metlili.transport --platforms android .
+          mv _pubspec.yaml.bak pubspec.yaml
+          mv lib/_saved_main.dart lib/main.dart
+          python3 -c "
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p).read()
+          perms='    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>\n'
+          s=s.replace('<application', perms+'    <application', 1)
+          open(p,'w').write(s)
+          "
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Build APK
+        script: flutter build apk --release
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
