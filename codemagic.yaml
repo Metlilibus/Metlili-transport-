@@ -177,9 +177,9 @@ workflows:
                       bm[id] ??= Live(id:id, pos:LatLng((d['lat'] as num).toDouble(), (d['lng'] as num).toDouble()), t:dt);
                     } else if (d['t'] == 'taxi') {
                       final id = (d['id'] as num?)?.toInt() ?? 0;
-                      final num = (d['num'] as String?) ?? '';
-                      final k = id != 0 ? id : num.hashCode;
-                      tm[k] ??= Live(id:id, pos:LatLng((d['lat'] as num).toDouble(), (d['lng'] as num).toDouble()), t:dt, taxi:true, driver:d['driver'], phone:d['phone'], type:d['type'], num:num);
+                      final carNum = (d['num'] as String?) ?? '';
+                      final k = id != 0 ? id : carNum.hashCode;
+                      tm[k] ??= Live(id:id, pos:LatLng((d['lat'] as num).toDouble(), (d['lng'] as num).toDouble()), t:dt, taxi:true, driver:d['driver'], phone:d['phone'], type:d['type'], num:carNum);
                     }
                   } catch (_) {}
                 }
