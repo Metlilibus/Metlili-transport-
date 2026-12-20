@@ -126,7 +126,7 @@ workflows:
 
             static Future<void> addOrUpdateBus(Bus b) async {
               final i=buses.indexWhere((x)=>x.id==b.id);
-              if(i>=0){ buses[i]=b; } else { int maxId=0; for(final x in buses){ if(x.id>maxId) maxId=x.id; } buses.add(b.copyWith().copyWith(routeId:b.routeId)); buses[buses.length-1]=Bus(id:maxId+1, routeId:b.routeId, routeNumber:b.routeNumber, plate:b.plate, license:b.license, driver:b.driver, driverPhone:b.driverPhone, owner:b.owner, ownerPhone:b.ownerPhone, busPhone:b.busPhone, initialStatus:BusStatus.working); }
+              if(i>=0){ buses[i]=b; } else { int maxId=0; for(final x in buses){ if(x.id>maxId) maxId=x.id; } buses.add(Bus(id:maxId+1, routeId:b.routeId, routeNumber:b.routeNumber, plate:b.plate, license:b.license, driver:b.driver, driverPhone:b.driverPhone, owner:b.owner, ownerPhone:b.ownerPhone, busPhone:b.busPhone, initialStatus:BusStatus.working)); }
               await _saveBuses();
             }
             static Future<void> deleteBus(int id) async { buses.removeWhere((b)=>b.id==id); await _saveBuses(); }
@@ -686,8 +686,11 @@ workflows:
           open(p,'w', encoding='utf-8').write(s)
           "
       - name: Get Flutter packages
-        script: flutter pub get
+        script: |
+          flutter clean
+          flutter pub get
+          flutter pub upgrade
       - name: Build APK
-        script: flutter build apk --release
+        script: flutter build apk --release --verbose
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
