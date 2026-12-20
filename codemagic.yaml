@@ -6,13 +6,13 @@ workflows:
     environment:
       flutter: stable
     scripts:
-      - name: Generate project with buses taxis admin and gps
+      - name: Generate project
         script: |
-          mv pubspec.yaml _pubspec.yaml.bak
+          mv pubspec.yaml _p.bak
           rm -f lib/main.dart
           flutter create --project-name metlili_transport --org dz.metlili.transport --platforms android .
-          mv _pubspec.yaml.bak pubspec.yaml
-          cat > lib/main.dart << 'DART_EOF'
+          mv _p.bak pubspec.yaml
+          cat > lib/main.dart << 'EOF'
           import 'dart:async';
           import 'dart:convert';
           import 'dart:io';
@@ -24,841 +24,361 @@ workflows:
           import 'package:shared_preferences/shared_preferences.dart';
           import 'package:url_launcher/url_launcher.dart';
 
-          class Stop {
-            final String name;
-            final LatLng pos;
-            const Stop(this.name, this.pos);
-          }
-
+          class Stop { final String n; final LatLng p; const Stop(this.n, this.p); }
           enum St { work, trip, broken, vac, stop }
-
           extension StX on St {
-            String get ar => ['شغّالة', 'في رحلة', 'عطب', 'في عطلة', 'متوقفة'][index];
-            Color get col => [Color(0xFF2E7D32), Color(0xFF1976D2), Color(0xFFC62828), Color(0xFFF9A825), Color(0xFF757575)][index];
-            bool get active => this == St.work || this == St.trip;
+            String get ar => ['شغّالة','في رحلة','عطب','في عطلة','متوقفة'][index];
+            Color get col => [const Color(0xFF2E7D32),const Color(0xFF1976D2),const Color(0xFFC62828),const Color(0xFFF9A825),const Color(0xFF757575)][index];
+            bool get act => this == St.work || this == St.trip;
           }
-
-          class Route {
-            final int id;
-            final String num, name;
-            final int color;
-            final List<Stop> stops;
-            const Route(this.id, this.num, this.name, this.color, this.stops);
-            Route copyWith({String? num, String? name, int? color}) => Route(id, num ?? this.num, name ?? this.name, color ?? this.color, stops);
-            Map<String, dynamic> toJson() => {'id': id, 'num': num, 'name': name, 'color': color};
+          class BusRoute {
+            final int id; final String num, name; final int col; final List<Stop> stops;
+            const BusRoute(this.id, this.num, this.name, this.col, this.stops);
+            BusRoute copyWith({String? num, String? name, int? col}) => BusRoute(id, num ?? this.num, name ?? this.name, col ?? this.col, stops);
+            Map<String,dynamic> toJson() => {'id':id,'num':num,'name':name,'col':col};
           }
-
           class Bus {
-            final int id, routeId;
-            final String routeNum, plate, lic, driver, driverPhone, owner, ownerPhone, busPhone;
-            const Bus({required this.id, required this.routeId, required this.routeNum, required this.plate, required this.lic, required this.driver, this.driverPhone = '', required this.owner, this.ownerPhone = '', this.busPhone = ''});
-            Bus copyWith({int? routeId, String? routeNum, String? plate, String? lic, String? driver, String? driverPhone, String? owner, String? ownerPhone, String? busPhone}) => Bus(id: id, routeId: routeId ?? this.routeId, routeNum: routeNum ?? this.routeNum, plate: plate ?? this.plate, lic: lic ?? this.lic, driver: driver ?? this.driver, driverPhone: driverPhone ?? this.driverPhone, owner: owner ?? this.owner, ownerPhone: ownerPhone ?? this.ownerPhone, busPhone: busPhone ?? this.busPhone);
-            Map<String, dynamic> toJson() => {'id': id, 'routeId': routeId, 'routeNum': routeNum, 'plate': plate, 'lic': lic, 'driver': driver, 'driverPhone': driverPhone, 'owner': owner, 'ownerPhone': ownerPhone, 'busPhone': busPhone};
-            factory Bus.fromJson(Map<String, dynamic> m) => Bus(id: m['id'], routeId: m['routeId'], routeNum: m['routeNum'], plate: m['plate'], lic: m['lic'], driver: m['driver'], driverPhone: m['driverPhone'] ?? '', owner: m['owner'], ownerPhone: m['ownerPhone'] ?? '', busPhone: m['busPhone'] ?? '');
+            final int id, routeId; final String routeNum, plate, lic, driver, driverPhone, owner, ownerPhone, busPhone;
+            const Bus({required this.id, required this.routeId, required this.routeNum, required this.plate, required this.lic, required this.driver, this.driverPhone='', required this.owner, this.ownerPhone='', this.busPhone=''});
+            Bus copyWith({int? id, int? routeId, String? routeNum, String? plate, String? lic, String? driver, String? driverPhone, String? owner, String? ownerPhone, String? busPhone}) => Bus(id:id??this.id, routeId:routeId??this.routeId, routeNum:routeNum??this.routeNum, plate:plate??this.plate, lic:lic??this.lic, driver:driver??this.driver, driverPhone:driverPhone??this.driverPhone, owner:owner??this.owner, ownerPhone:ownerPhone??this.ownerPhone, busPhone:busPhone??this.busPhone);
+            Map<String,dynamic> toJson() => {'id':id,'routeId':routeId,'routeNum':routeNum,'plate':plate,'lic':lic,'driver':driver,'driverPhone':driverPhone,'owner':owner,'ownerPhone':ownerPhone,'busPhone':busPhone};
+            factory Bus.fromJson(Map<String,dynamic> m) => Bus(id:m['id'], routeId:m['routeId'], routeNum:m['routeNum'], plate:m['plate'], lic:m['lic'], driver:m['driver'], driverPhone:m['driverPhone']??'', owner:m['owner'], ownerPhone:m['ownerPhone']??'', busPhone:m['busPhone']??'');
           }
-
           class Taxi {
-            final int id;
-            final String driver, phone, type, num;
-            const Taxi({required this.id, required this.driver, this.phone = '', required this.type, required this.num});
-            Taxi copyWith({String? driver, String? phone, String? type, String? num}) => Taxi(id: id, driver: driver ?? this.driver, phone: phone ?? this.phone, type: type ?? this.type, num: num ?? this.num);
-            Map<String, dynamic> toJson() => {'id': id, 'driver': driver, 'phone': phone, 'type': type, 'num': num};
-            factory Taxi.fromJson(Map<String, dynamic> m) => Taxi(id: m['id'], driver: m['driver'], phone: m['phone'] ?? '', type: m['type'], num: m['num']);
+            final int id; final String driver, phone, type, num;
+            const Taxi({required this.id, required this.driver, this.phone='', required this.type, required this.num});
+            Taxi copyWith({int? id, String? driver, String? phone, String? type, String? num}) => Taxi(id:id??this.id, driver:driver??this.driver, phone:phone??this.phone, type:type??this.type, num:num??this.num);
+            Map<String,dynamic> toJson() => {'id':id,'driver':driver,'phone':phone,'type':type,'num':num};
+            factory Taxi.fromJson(Map<String,dynamic> m) => Taxi(id:m['id'], driver:m['driver'], phone:m['phone']??'', type:m['type'], num:m['num']);
           }
-
           class Live {
-            final int id;
-            final LatLng pos;
-            final DateTime time;
-            final bool taxi;
+            final int id; final LatLng pos; final DateTime t; final bool taxi;
             final String? driver, phone, type, num;
-            const Live({required this.id, required this.pos, required this.time, this.taxi = false, this.driver, this.phone, this.type, this.num});
+            const Live({required this.id, required this.pos, required this.t, this.taxi=false, this.driver, this.phone, this.type, this.num});
           }
-
           const center = LatLng(32.2730, 3.6280);
-
-          const defaultRoutes = <Route>[
-            Route(1, '01', 'خط 1: شمال–جنوب (RN107)', 0xFF1976D2, [Stop('السواحج', LatLng(32.2790, 3.6250)), Stop('البطحة', LatLng(32.2760, 3.6280)), Stop('المركز', LatLng(32.2730, 3.6280)), Stop('تيمكرت', LatLng(32.2690, 3.6270)), Stop('أولاد العيد', LatLng(32.2650, 3.6270))]),
-            Route(2, '02', 'خط 2: شرق–غرب (RW106)', 0xFFD32F2F, [Stop('القدس', LatLng(32.2710, 3.6220)), Stop('المركز', LatLng(32.2730, 3.6280)), Stop('الدخلة', LatLng(32.2710, 3.6330))]),
-            Route(3, '03', 'خط 3: نحو غرداية', 0xFF388E3C, [Stop('المركز', LatLng(32.2730, 3.6280)), Stop('مخرج RN107 شمال', LatLng(32.2850, 3.6300))]),
-            Route(4, '04', 'خط 4: نحو بريزينة', 0xFFF57C00, [Stop('المركز', LatLng(32.2730, 3.6280)), Stop('مخرج RW106 غرب', LatLng(32.2740, 3.6150))]),
+          const defRoutes = <BusRoute>[
+            BusRoute(1,'01','خط 1: شمال–جنوب (RN107)',0xFF1976D2,[Stop('السواحج',LatLng(32.2790,3.6250)),Stop('البطحة',LatLng(32.2760,3.6280)),Stop('المركز',LatLng(32.2730,3.6280)),Stop('تيمكرت',LatLng(32.2690,3.6270)),Stop('أولاد العيد',LatLng(32.2650,3.6270))]),
+            BusRoute(2,'02','خط 2: شرق–غرب (RW106)',0xFFD32F2F,[Stop('القدس',LatLng(32.2710,3.6220)),Stop('المركز',LatLng(32.2730,3.6280)),Stop('الدخلة',LatLng(32.2710,3.6330))]),
+            BusRoute(3,'03','خط 3: نحو غرداية',0xFF388E3C,[Stop('المركز',LatLng(32.2730,3.6280)),Stop('مخرج RN107 شمال',LatLng(32.2850,3.6300))]),
+            BusRoute(4,'04','خط 4: نحو بريزينة',0xFFF57C00,[Stop('المركز',LatLng(32.2730,3.6280)),Stop('مخرج RW106 غرب',LatLng(32.2740,3.6150))]),
           ];
-
           class DB {
-            static List<Route> routes = List<Route>.from(defaultRoutes);
+            static List<BusRoute> routes = List.from(defRoutes);
             static List<Bus> buses = [];
             static List<Taxi> taxis = [];
-            static Map<int, int> busSt = {};
-            static Map<int, int> taxiSt = {};
+            static Map<int,int> busSt = {}, taxiSt = {};
             static final ver = ValueNotifier(0);
-
             static void hit() => ver.value++;
-
             static Future<void> load() async {
               final p = await SharedPreferences.getInstance();
-              final r = p.getString('routes');
-              if (r != null) {
-                try {
-                  final l = jsonDecode(r) as List;
-                  if (l.isNotEmpty) {
-                    routes = l.map((e) {
-                      final m = e as Map<String, dynamic>;
-                      final id = m['id'] as int;
-                      final b = defaultRoutes.firstWhere((x) => x.id == id, orElse: () => defaultRoutes.first);
-                      return b.copyWith(num: m['num'], name: m['name'], color: m['color']);
-                    }).toList();
-                  }
-                } catch (_) {}
-              }
-              final b = p.getString('buses');
-              if (b != null) {
-                try {
-                  buses = (jsonDecode(b) as List).map((e) => Bus.fromJson(e as Map<String, dynamic>)).toList();
-                } catch (_) {
-                  buses = [];
-                }
-              }
-              final t = p.getString('taxis');
-              if (t != null) {
-                try {
-                  taxis = (jsonDecode(t) as List).map((e) => Taxi.fromJson(e as Map<String, dynamic>)).toList();
-                } catch (_) {
-                  taxis = [];
-                }
-              }
-              final bs = p.getString('busSt');
-              if (bs != null) {
-                try {
-                  (jsonDecode(bs) as Map<String, dynamic>).forEach((k, v) {
-                    busSt[int.parse(k)] = v as int;
-                  });
-                } catch (_) {}
-              }
-              final ts = p.getString('taxiSt');
-              if (ts != null) {
-                try {
-                  (jsonDecode(ts) as Map<String, dynamic>).forEach((k, v) {
-                    taxiSt[int.parse(k)] = v as int;
-                  });
-                } catch (_) {}
-              }
+              try { final r = p.getString('routes'); if (r != null) { final l = jsonDecode(r) as List; if (l.isNotEmpty) routes = l.map((e){ final m = e as Map<String,dynamic>; final id = m['id'] as int; final b = defRoutes.firstWhere((x)=>x.id==id, orElse:()=>defRoutes.first); return b.copyWith(num:m['num'], name:m['name'], col:m['col']); }).toList(); } } } catch(_){}
+              try { final b = p.getString('buses'); if (b != null) buses = (jsonDecode(b) as List).map((e)=>Bus.fromJson(e as Map<String,dynamic>)).toList(); } catch(_){}
+              try { final t = p.getString('taxis'); if (t != null) taxis = (jsonDecode(t) as List).map((e)=>Taxi.fromJson(e as Map<String,dynamic>)).toList(); } catch(_){}
               hit();
             }
-
             static Future<void> save() async {
               final p = await SharedPreferences.getInstance();
-              await p.setString('routes', jsonEncode(routes.map((e) => e.toJson()).toList()));
-              await p.setString('buses', jsonEncode(buses.map((e) => e.toJson()).toList()));
-              await p.setString('taxis', jsonEncode(taxis.map((e) => e.toJson()).toList()));
-              await p.setString('busSt', jsonEncode(busSt.map((k, v) => MapEntry('$k', v))));
-              await p.setString('taxiSt', jsonEncode(taxiSt.map((k, v) => MapEntry('$k', v))));
+              await p.setString('routes', jsonEncode(routes.map((e)=>e.toJson()).toList()));
+              await p.setString('buses', jsonEncode(buses.map((e)=>e.toJson()).toList()));
+              await p.setString('taxis', jsonEncode(taxis.map((e)=>e.toJson()).toList()));
               hit();
             }
-
-            static St busStatus(int id) => St.values[busSt[id] ?? 0];
-            static St taxiStatus(int id) => St.values[taxiSt[id] ?? 0];
-            static Route? route(int id) {
-              for (final r in routes) {
-                if (r.id == id) return r;
-              }
-              return null;
-            }
-            static Bus? bus(int id) {
-              for (final b in buses) {
-                if (b.id == id) return b;
-              }
-              return null;
-            }
-            static Taxi? taxi(int id) {
-              for (final t in taxis) {
-                if (t.id == id) return t;
-              }
-              return null;
-            }
-            static List<Bus> routeBuses(int rid) => buses.where((b) => b.routeId == rid).toList();
-
-            static int nextId(List list) {
-              int m = 0;
-              for (final e in list) {
-                final id = e.id as int;
-                if (id > m) m = id;
-              }
-              return m + 1;
-            }
-
-            static Future<void> saveRoute(Route r) async {
-              final i = routes.indexWhere((x) => x.id == r.id);
-              if (i >= 0) {
-                routes[i] = r;
-              } else {
-                routes.add(Route(nextId(routes), r.num, r.name, r.color, r.stops));
-              }
-              await save();
-            }
-            static Future<void> delRoute(int id) async {
-              if (routes.length > 1) {
-                routes.removeWhere((r) => r.id == id);
-                await save();
-              }
-            }
-            static Future<void> saveBus(Bus b) async {
-              final i = buses.indexWhere((x) => x.id == b.id);
-              if (i >= 0) {
-                buses[i] = b;
-              } else {
-                buses.add(Bus(id: nextId(buses), routeId: b.routeId, routeNum: b.routeNum, plate: b.plate, lic: b.lic, driver: b.driver, driverPhone: b.driverPhone, owner: b.owner, ownerPhone: b.ownerPhone, busPhone: b.busPhone));
-              }
-              await save();
-            }
-            static Future<void> delBus(int id) async {
-              buses.removeWhere((b) => b.id == id);
-              await save();
-            }
-            static Future<void> saveTaxi(Taxi t) async {
-              final i = taxis.indexWhere((x) => x.id == t.id);
-              if (i >= 0) {
-                taxis[i] = t;
-              } else {
-                taxis.add(Taxi(id: nextId(taxis), driver: t.driver, phone: t.phone, type: t.type, num: t.num));
-              }
-              await save();
-            }
-            static Future<void> delTaxi(int id) async {
-              taxis.removeWhere((t) => t.id == id);
-              await save();
-            }
+            static St busStOf(int id) => St.values[busSt[id] ?? 0];
+            static Bus? bus(int id) { for (final b in buses) if (b.id == id) return b; return null; }
+            static Taxi? taxi(int id) { for (final t in taxis) if (t.id == id) return t; return null; }
+            static List<Bus> routeBuses(int rid) => buses.where((b)=>b.routeId==rid).toList();
+            static int nid() { int m=0; for (final b in buses) if (b.id>m) m=b.id; for (final t in taxis) if (t.id>m) m=t.id; return m+1; }
+            static Future<void> saveRoute(BusRoute r) async { final i = routes.indexWhere((x)=>x.id==r.id); if (i>=0) routes[i]=r; else { int m=0; for (final x in routes) if (x.id>m) m=x.id; routes.add(BusRoute(m+1, r.num, r.name, r.col, r.stops)); } await save(); }
+            static Future<void> saveBus(Bus b) async { final i = buses.indexWhere((x)=>x.id==b.id); if (i>=0) buses[i]=b; else buses.add(b.copyWith(id:nid())); await save(); }
+            static Future<void> saveTaxi(Taxi t) async { final i = taxis.indexWhere((x)=>x.id==t.id); if (i>=0) taxis[i]=t; else taxis.add(t.copyWith(id:nid())); await save(); }
+            static Future<void> delRoute(int id) async { if (routes.length>1) { routes.removeWhere((r)=>r.id==id); await save(); } }
+            static Future<void> delBus(int id) async { buses.removeWhere((b)=>b.id==id); await save(); }
+            static Future<void> delTaxi(int id) async { taxis.removeWhere((t)=>t.id==id); await save(); }
           }
-
           class Sync {
-            static const topic = 'metlili_transport_samir_2026_dz_v4';
-
+            static const topic = 'metlili_samir_v6';
             static Future<void> post(Map m) async {
-              try {
-                final c = HttpClient()..connectionTimeout = const Duration(seconds: 5);
-                final r = await c.postUrl(Uri.parse('https://ntfy.sh/$topic'));
-                r.headers.set('Content-Type', 'text/plain; charset=utf-8');
-                r.add(utf8.encode(jsonEncode({...m, 'ts': DateTime.now().millisecondsSinceEpoch})));
-                final res = await r.close();
-                await res.drain<void>();
-                c.close();
-              } catch (_) {}
+              try { final c = HttpClient()..connectionTimeout = const Duration(seconds:5); final r = await c.postUrl(Uri.parse('https://ntfy.sh/$topic')); r.headers.set('Content-Type','text/plain; charset=utf-8'); r.add(utf8.encode(jsonEncode({...m,'ts':DateTime.now().millisecondsSinceEpoch}))); final res = await r.close(); await res.drain<void>(); c.close(); } catch(_){}
             }
-
-            static Future<void> sendBusLoc(int id, Position p) => post({'t': 'bus', 'id': id, 'lat': p.latitude, 'lng': p.longitude});
-            static Future<void> sendTaxiLoc(Taxi t, Position p) => post({'t': 'taxi', 'id': t.id, 'num': t.num, 'driver': t.driver, 'phone': t.phone, 'type': t.type, 'lat': p.latitude, 'lng': p.longitude});
-
+            static Future<void> busLoc(int id, Position p) => post({'t':'bus','id':id,'lat':p.latitude,'lng':p.longitude});
+            static Future<void> taxiLoc(Taxi t, Position p) => post({'t':'taxi','id':t.id,'num':t.num,'driver':t.driver,'phone':t.phone,'type':t.type,'lat':p.latitude,'lng':p.longitude});
             static Future<List<Live>> fetch() async {
-              final busesMap = <int, Live>{};
-              final taxisMap = <int, Live>{};
+              final bm = <int,Live>{}, tm = <int,Live>{};
               try {
-                final c = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+                final c = HttpClient()..connectionTimeout = const Duration(seconds:5);
                 final r = await c.getUrl(Uri.parse('https://ntfy.sh/$topic/json?poll=1&since=15m'));
-                final res = await r.close();
-                if (res.statusCode != 200) {
-                  c.close();
-                  return [];
-                }
-                final txt = await res.transform(utf8.decoder).join();
-                c.close();
-                for (final line in txt.split('\n').where((e) => e.trim().isNotEmpty).toList().reversed) {
+                final res = await r.close(); if (res.statusCode != 200) { c.close(); return []; }
+                final txt = await res.transform(utf8.decoder).join(); c.close();
+                for (final line in txt.split('\n').where((e)=>e.trim().isNotEmpty).toList().reversed) {
                   try {
-                    final env = jsonDecode(line) as Map<String, dynamic>;
-                    final msg = env['message'];
-                    if (msg is! String) continue;
-                    final d = jsonDecode(msg) as Map<String, dynamic>;
-                    final ts = (d['ts'] as num?)?.toInt() ?? 0;
-                    final dt = DateTime.fromMillisecondsSinceEpoch(ts);
+                    final env = jsonDecode(line) as Map<String,dynamic>; final msg = env['message']; if (msg is! String) continue;
+                    final d = jsonDecode(msg) as Map<String,dynamic>;
+                    final ts = (d['ts'] as num?)?.toInt() ?? 0; final dt = DateTime.fromMillisecondsSinceEpoch(ts);
                     if (DateTime.now().difference(dt).inMinutes > 10) continue;
-                    if (d['t'] == 'bus') {
-                      final id = (d['id'] as num).toInt();
-                      if (!busesMap.containsKey(id)) {
-                        busesMap[id] = Live(id: id, pos: LatLng((d['lat'] as num).toDouble(), (d['lng'] as num).toDouble()), time: dt);
-                      }
-                    } else if (d['t'] == 'taxi') {
-                      final id = (d['id'] as num?)?.toInt() ?? 0;
-                      final num = (d['num'] as String?) ?? '';
-                      final key = id != 0 ? id : num.hashCode;
-                      if (!taxisMap.containsKey(key)) {
-                        taxisMap[key] = Live(id: id, pos: LatLng((d['lat'] as num).toDouble(), (d['lng'] as num).toDouble()), time: dt, taxi: true, driver: d['driver'], phone: d['phone'], type: d['type'], num: num);
-                      }
-                    }
-                  } catch (_) {}
+                    if (d['t'] == 'bus') { final id = (d['id'] as num).toInt(); bm[id] ??= Live(id:id, pos:LatLng((d['lat'] as num).toDouble(),(d['lng'] as num).toDouble()), t:dt); }
+                    else if (d['t'] == 'taxi') { final id = (d['id'] as num?)?.toInt() ?? 0; final num = (d['num'] as String?) ?? ''; final k = id != 0 ? id : num.hashCode; tm[k] ??= Live(id:id, pos:LatLng((d['lat'] as num).toDouble(),(d['lng'] as num).toDouble()), t:dt, taxi:true, driver:d['driver'], phone:d['phone'], type:d['type'], num:num); }
+                  } catch(_){}
                 }
-              } catch (_) {}
-              return [...busesMap.values, ...taxisMap.values];
+              } catch(_){}
+              return [...bm.values, ...tm.values];
             }
           }
-
-          Future<void> call(String num) async {
-            final clean = num.replaceAll(RegExp(r'\s+'), '');
-            if (clean.isEmpty) return;
-            final uri = Uri(scheme: 'tel', path: clean);
-            if (await canLaunchUrl(uri)) await launchUrl(uri);
+          Future<void> call(String n) async {
+            final c = n.replaceAll(RegExp(r'\s+'), ''); if (c.isEmpty) return;
+            final u = Uri(scheme:'tel', path:c);
+            if (await canLaunchUrl(u)) await launchUrl(u);
           }
-
-          Future<void> main() async {
-            WidgetsFlutterBinding.ensureInitialized();
-            await DB.load();
-            runApp(const App());
-          }
-
+          Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await DB.load(); runApp(const App()); }
           class App extends StatelessWidget {
             const App({super.key});
-            @override
-            Widget build(BuildContext context) => MaterialApp(
-                  title: 'نقل متليلي — سمير بن مسعود',
-                  debugShowCheckedModeBanner: false,
-                  theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1976D2)), useMaterial3: true, fontFamily: 'Tahoma'),
-                  locale: const Locale('ar'),
-                  supportedLocales: const [Locale('ar'), Locale('fr'), Locale('en')],
-                  localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
-                  builder: (ctx, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
-                  home: const Home(),
-                );
+            @override Widget build(BuildContext context) => MaterialApp(
+              title:'نقل متليلي — سمير بن مسعود', debugShowCheckedModeBanner:false,
+              theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF1976D2)), useMaterial3:true, fontFamily:'Tahoma'),
+              locale:const Locale('ar'), supportedLocales:const [Locale('ar'),Locale('fr'),Locale('en')],
+              localizationsDelegates:const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+              builder:(ctx,child)=>Directionality(textDirection:TextDirection.rtl, child:child!), home:const Home());
           }
-
-          class Home extends StatefulWidget {
-            const Home({super.key});
-            @override
-            State<Home> createState() => _HomeState();
-          }
-
+          class Home extends StatefulWidget { const Home({super.key}); @override State<Home> createState() => _HomeState(); }
           class _HomeState extends State<Home> {
-            int idx = 0;
-            @override
-            Widget build(BuildContext context) => Scaffold(
-                  body: IndexedStack(index: idx, children: const [RoutesList(), TaxisPage(), DriverPage(), AdminPage()]),
-                  bottomNavigationBar: NavigationBar(
-                    selectedIndex: idx,
-                    onDestinationSelected: (i) => setState(() => idx = i),
-                    destinations: const [
-                      NavigationDestination(icon: Icon(Icons.directions_bus_outlined), selectedIcon: Icon(Icons.directions_bus), label: 'حافلات'),
-                      NavigationDestination(icon: Icon(Icons.local_taxi_outlined), selectedIcon: Icon(Icons.local_taxi), label: 'طاكسي'),
-                      NavigationDestination(icon: Icon(Icons.gps_fixed_outlined), selectedIcon: Icon(Icons.gps_fixed), label: 'السائق'),
-                      NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings), label: 'الإدارة'),
-                    ],
-                  ),
-                );
+            int i = 0;
+            @override Widget build(BuildContext context) => Scaffold(
+              body: IndexedStack(index:i, children:const [RoutesPage(), TaxisPage(), DriverPage(), AdminPage()]),
+              bottomNavigationBar: NavigationBar(selectedIndex:i, onDestinationSelected:(v)=>setState(()=>i=v), destinations:const [
+                NavigationDestination(icon:Icon(Icons.directions_bus_outlined), selectedIcon:Icon(Icons.directions_bus), label:'حافلات'),
+                NavigationDestination(icon:Icon(Icons.local_taxi_outlined), selectedIcon:Icon(Icons.local_taxi), label:'طاكسي'),
+                NavigationDestination(icon:Icon(Icons.gps_fixed_outlined), selectedIcon:Icon(Icons.gps_fixed), label:'السائق'),
+                NavigationDestination(icon:Icon(Icons.admin_panel_settings_outlined), selectedIcon:Icon(Icons.admin_panel_settings), label:'الإدارة'),
+              ]),
+            );
           }
-
-          class RoutesList extends StatelessWidget {
-            const RoutesList({super.key});
-            @override
-            Widget build(BuildContext context) => ValueListenableBuilder<int>(
-                  valueListenable: DB.ver,
-                  builder: (ctx, _, __) {
-                    return Scaffold(
-                      appBar: AppBar(title: const Text('حافلات متليلي — سمير بن مسعود'), centerTitle: true),
-                      body: ListView.separated(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: DB.routes.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (_, i) {
-                          final r = DB.routes[i];
-                          final bs = DB.routeBuses(r.id);
-                          final active = bs.where((b) => DB.busStatus(b.id).active).length;
-                          final col = Color(r.color);
-                          return Card(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => Navigator.push(ctx, MaterialPageRoute(builder: (_) => RouteMap(r))),
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Row(children: [
-                                    Container(width: 44, height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(10)), child: Text(r.num, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16))),
-                                    const SizedBox(width: 12),
-                                    Expanded(child: Text(r.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15))),
-                                    Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: active > 0 ? Colors.green.shade50 : Colors.grey.shade200, borderRadius: BorderRadius.circular(8)), child: Text(active > 0 ? '$active نشيطة' : 'لا نشيطة', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: active > 0 ? Colors.green.shade800 : Colors.black54))),
-                                  ]),
-                                  const SizedBox(height: 8),
-                                  Text('${r.stops.length} مواقف • ${bs.length} حافلة', style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                                  if (bs.isEmpty) const Padding(padding: EdgeInsets.only(top: 6), child: Text('لا توجد حافلات مسجلة — أضفها من تبويب الإدارة', style: TextStyle(fontSize: 11, color: Colors.orange, fontWeight: FontWeight.bold))),
-                                  ...bs.map((b) {
-                                    final st = DB.busStatus(b.id);
-                                    return Padding(padding: const EdgeInsets.only(top: 4), child: Row(children: [
-                                      Container(width: 8, height: 8, decoration: BoxDecoration(color: st.col, shape: BoxShape.circle)),
-                                      const SizedBox(width: 8),
-                                      Expanded(child: Text('${b.driver} • ${b.plate}', style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis)),
-                                      Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: st.col.withOpacity(0.12), borderRadius: BorderRadius.circular(6)), child: Text(st.ar, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: st.col))),
-                                    ]));
-                                  }),
-                                ]),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                );
-          }
-
-          class RouteMap extends StatefulWidget {
-            final Route route;
-            const RouteMap(this.route, {super.key});
-            @override
-            State<RouteMap> createState() => _RouteMapState();
-          }
-
-          class _RouteMapState extends State<RouteMap> {
-            Timer? timer;
-            Live? live;
-            @override
-            void initState() {
-              super.initState();
-              _load();
-              timer = Timer.periodic(const Duration(seconds: 4), (_) => _load());
-            }
-            @override
-            void dispose() {
-              timer?.cancel();
-              super.dispose();
-            }
-            Future<void> _load() async {
-              final all = await Sync.fetch();
-              if (!mounted) return;
-              final ids = DB.routeBuses(widget.route.id).map((b) => b.id).toSet();
-              Live? found;
-              for (final l in all) {
-                if (!l.taxi && ids.contains(l.id)) {
-                  found = l;
-                  break;
-                }
-              }
-              setState(() => live = found);
-            }
-            @override
-            Widget build(BuildContext context) {
-              final r = widget.route;
-              final col = Color(r.color);
-              final bs = DB.routeBuses(r.id);
-              final b = live != null ? DB.bus(live!.id) : (bs.isNotEmpty ? bs.first : null);
-              final waiting = live == null;
+          class RoutesPage extends StatelessWidget {
+            const RoutesPage({super.key});
+            @override Widget build(BuildContext context) => ValueListenableBuilder<int>(valueListenable:DB.ver, builder:(ctx,_,__) {
               return Scaffold(
-                appBar: AppBar(centerTitle: true, title: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(6)), child: Text(r.num, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14))),
-                  const SizedBox(width: 8),
-                  Flexible(child: Text(r.name, overflow: TextOverflow.ellipsis)),
-                ])),
-                body: Stack(children: [
-                  FlutterMap(
-                    options: MapOptions(initialCenter: r.stops.first.pos, initialZoom: 14.5, minZoom: 10, maxZoom: 18),
-                    children: [
-                      TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'dz.metlili.transport'),
-                      PolylineLayer(polylines: [Polyline(points: r.stops.map((s) => s.pos).toList(), color: col, strokeWidth: 4)]),
-                      MarkerLayer(markers: [
-                        ...r.stops.map((s) => Marker(point: s.pos, width: 80, height: 60, alignment: Alignment.topCenter, child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.circle, color: col, size: 16),
-                          Container(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1), color: Colors.white, child: Text(s.name, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold))),
-                        ]))),
-                        if (live != null) Marker(point: live!.pos, width: 48, height: 48, child: Container(decoration: BoxDecoration(color: Colors.blue, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)), child: const Icon(Icons.directions_bus, color: Colors.white))),
-                      ]),
-                    ],
-                  ),
-                  Positioned(top: 12, left: 12, right: 12, child: Card(elevation: 4, child: Padding(padding: const EdgeInsets.all(12), child: b == null ? const Text('لا توجد حافلات مسجلة على هذا الخط', style: TextStyle(fontWeight: FontWeight.bold)) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      const CircleAvatar(backgroundColor: Color(0xFFE3F2FD), child: Icon(Icons.person, color: Color(0xFF1976D2))),
-                      const SizedBox(width: 12),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('السائق: ${b.driver}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        Text('المالك: ${b.owner}', style: const TextStyle(fontSize: 12)),
-                      ])),
-                      Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: waiting ? Colors.orange.shade50 : Colors.green.shade50, borderRadius: BorderRadius.circular(8)), child: Text(waiting ? 'بانتظار السائق' : 'GPS مباشر', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: waiting ? Colors.orange.shade800 : Colors.green.shade800))),
+                appBar:AppBar(title:const Text('حافلات متليلي — سمير بن مسعود'), centerTitle:true),
+                body:ListView.separated(padding:const EdgeInsets.all(12), itemCount:DB.routes.length, separatorBuilder:(_,__)=>const SizedBox(height:8), itemBuilder:(_,i) {
+                  final r = DB.routes[i]; final bs = DB.routeBuses(r.id); final col = Color(r.col);
+                  return Card(child:InkWell(borderRadius:BorderRadius.circular(12), onTap:()=>Navigator.push(ctx, MaterialPageRoute(builder:(_)=>RouteMap(r))), child:Padding(padding:const EdgeInsets.all(12), child:Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
+                    Row(children:[
+                      Container(width:44,height:44,alignment:Alignment.center,decoration:BoxDecoration(color:col,borderRadius:BorderRadius.circular(10)),child:Text(r.num,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:16))),
+                      const SizedBox(width:12), Expanded(child:Text(r.name,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15))),
                     ]),
-                    const Divider(height: 16),
-                    Text('اللوحة: ${b.plate} • الترخيص: ${b.lic}', style: const TextStyle(fontSize: 12)),
-                    if (b.driverPhone.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Row(children: [
-                      Expanded(child: Text('هاتف السائق: ${b.driverPhone}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1976D2)))),
-                      ElevatedButton.icon(onPressed: () => call(b.driverPhone), icon: const Icon(Icons.phone, size: 16), label: const Text('اتصال'), style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white, visualDensity: VisualDensity.compact)),
-                    ])),
-                    if (b.busPhone.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Row(children: [
-                      Expanded(child: Text('هاتف الحافلة: ${b.busPhone}', style: const TextStyle(fontSize: 12, color: Colors.black54))),
-                      IconButton(onPressed: () => call(b.busPhone), icon: const Icon(Icons.call, color: Colors.green)),
-                    ])),
+                    const SizedBox(height:8), Text('${r.stops.length} مواقف • ${bs.length} حافلة', style:const TextStyle(fontSize:12,color:Colors.black54)),
+                    if (bs.isEmpty) const Padding(padding:EdgeInsets.only(top:6), child:Text('لا توجد حافلات — أضفها من الإدارة', style:TextStyle(fontSize:11,color:Colors.orange,fontWeight:FontWeight.bold))),
+                    ...bs.map((b) { final st = DB.busStOf(b.id); return Padding(padding:const EdgeInsets.only(top:4), child:Row(children:[
+                      Container(width:8,height:8,decoration:BoxDecoration(color:st.col,shape:BoxShape.circle)), const SizedBox(width:8),
+                      Expanded(child:Text('${b.driver} • ${b.plate}', style:const TextStyle(fontSize:12), overflow:TextOverflow.ellipsis)),
+                      Container(padding:const EdgeInsets.symmetric(horizontal:6,vertical:2),decoration:BoxDecoration(color:st.col.withOpacity(0.12),borderRadius:BorderRadius.circular(6)),child:Text(st.ar,style:TextStyle(fontSize:10,fontWeight:FontWeight.bold,color:st.col))),
+                    ])); }),
+                  ]))));
+                }),
+              );
+            });
+          }
+          class RouteMap extends StatefulWidget { final BusRoute r; const RouteMap(this.r, {super.key}); @override State<RouteMap> createState() => _RouteMapState(); }
+          class _RouteMapState extends State<RouteMap> {
+            Timer? tm; Live? live;
+            @override void initState() { super.initState(); _load(); tm = Timer.periodic(const Duration(seconds:4), (_)=>_load()); }
+            @override void dispose() { tm?.cancel(); super.dispose(); }
+            Future<void> _load() async {
+              final all = await Sync.fetch(); if (!mounted) return;
+              final ids = DB.routeBuses(widget.r.id).map((b)=>b.id).toSet();
+              Live? f; for (final l in all) if (!l.taxi && ids.contains(l.id)) { f = l; break; }
+              setState(()=>live=f);
+            }
+            @override Widget build(BuildContext context) {
+              final r = widget.r; final col = Color(r.col); final bs = DB.routeBuses(r.id);
+              final b = live != null ? DB.bus(live!.id) : (bs.isNotEmpty ? bs.first : null);
+              final wait = live == null;
+              return Scaffold(
+                appBar:AppBar(centerTitle:true, title:Row(mainAxisSize:MainAxisSize.min, children:[
+                  Container(padding:const EdgeInsets.symmetric(horizontal:8,vertical:2),decoration:BoxDecoration(color:col,borderRadius:BorderRadius.circular(6)),child:Text(r.num,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:14))),
+                  const SizedBox(width:8), Flexible(child:Text(r.name,overflow:TextOverflow.ellipsis)),
+                ])),
+                body:Stack(children:[
+                  FlutterMap(options:MapOptions(initialCenter:r.stops.first.p, initialZoom:14.5, minZoom:10, maxZoom:18), children:[
+                    TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName:'dz.metlili.transport'),
+                    PolylineLayer(polylines:[Polyline(points:r.stops.map((s)=>s.p).toList(), color:col, strokeWidth:4)]),
+                    MarkerLayer(markers:[
+                      ...r.stops.map((s)=>Marker(point:s.p,width:80,height:50,alignment:Alignment.topCenter,child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.circle,color:col,size:14),Container(color:Colors.white,padding:const EdgeInsets.symmetric(horizontal:3),child:Text(s.n,style:const TextStyle(fontSize:9,fontWeight:FontWeight.bold))) ]))),
+                      if (live != null) Marker(point:live!.pos, width:48, height:48, child:Container(decoration:BoxDecoration(color:Colors.blue,shape:BoxShape.circle,border:Border.all(color:Colors.white,width:2)),child:const Icon(Icons.directions_bus,color:Colors.white))),
+                    ]),
+                  ]),
+                  Positioned(top:12,left:12,right:12, child:Card(elevation:4, child:Padding(padding:const EdgeInsets.all(12), child: b == null ? const Text('لا توجد حافلات على هذا الخط', style:TextStyle(fontWeight:FontWeight.bold)) : Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
+                    Row(children:[
+                      const CircleAvatar(backgroundColor:Color(0xFFE3F2FD), child:Icon(Icons.person,color:Color(0xFF1976D2))), const SizedBox(width:12),
+                      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start, children:[Text('السائق: ${b.driver}', style:const TextStyle(fontWeight:FontWeight.bold)), Text('المالك: ${b.owner}', style:const TextStyle(fontSize:12))])),
+                      Container(padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),decoration:BoxDecoration(color:wait?Colors.orange.shade50:Colors.green.shade50,borderRadius:BorderRadius.circular(8)),child:Text(wait?'بانتظار السائق':'GPS مباشر',style:TextStyle(fontSize:10,fontWeight:FontWeight.bold,color:wait?Colors.orange.shade800:Colors.green.shade800))),
+                    ]),
+                    const Divider(), Text('اللوحة: ${b.plate} • الترخيص: ${b.lic}', style:const TextStyle(fontSize:12)),
+                    if (b.driverPhone.isNotEmpty) Row(children:[Expanded(child:Text('هاتف السائق: ${b.driverPhone}', style:const TextStyle(fontWeight:FontWeight.bold,color:Color(0xFF1976D2)))), ElevatedButton.icon(onPressed:()=>call(b.driverPhone), icon:const Icon(Icons.phone,size:16), label:const Text('اتصال'), style:ElevatedButton.styleFrom(backgroundColor:Colors.green,foregroundColor:Colors.white,visualDensity:VisualDensity.compact))]),
                   ])))),
                 ]),
               );
             }
           }
-
-          class TaxisPage extends StatefulWidget {
-            const TaxisPage({super.key});
-            @override
-            State<TaxisPage> createState() => _TaxisPageState();
-          }
-
+          class TaxisPage extends StatefulWidget { const TaxisPage({super.key}); @override State<TaxisPage> createState() => _TaxisPageState(); }
           class _TaxisPageState extends State<TaxisPage> {
-            Timer? timer;
-            List<Live> liveTaxis = [];
-            @override
-            void initState() {
-              super.initState();
-              _load();
-              timer = Timer.periodic(const Duration(seconds: 4), (_) => _load());
-            }
-            @override
-            void dispose() {
-              timer?.cancel();
-              super.dispose();
-            }
-            Future<void> _load() async {
-              final all = await Sync.fetch();
-              if (mounted) {
-                setState(() => liveTaxis = all.where((l) => l.taxi).toList());
-              }
-            }
-            @override
-            Widget build(BuildContext context) => ValueListenableBuilder<int>(
-                  valueListenable: DB.ver,
-                  builder: (ctx, _, __) {
-                    final reg = DB.taxis;
-                    return Scaffold(
-                      appBar: AppBar(title: Text('سيارات الأجرة — ${liveTaxis.length} متصل'), centerTitle: true),
-                      body: Column(children: [
-                        Expanded(flex: 5, child: FlutterMap(
-                          options: MapOptions(initialCenter: center, initialZoom: 14, minZoom: 10, maxZoom: 18),
-                          children: [
-                            TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'dz.metlili.transport'),
-                            MarkerLayer(markers: liveTaxis.map((t) => Marker(point: t.pos, width: 48, height: 48, child: Container(decoration: BoxDecoration(color: Colors.orange.shade700, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)), child: const Icon(Icons.local_taxi, color: Colors.white, size: 26)))).toList()),
-                          ],
-                        )),
-                        Expanded(flex: 4, child: Container(
-                          decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: const BorderRadius.vertical(top: Radius.circular(16))),
-                          child: liveTaxis.isEmpty && reg.isEmpty
-                              ? const Center(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد سيارات أجرة مسجلة ولا متصلة بالـ GPS حاليًا.\nيضيفها المسير من تبويب الإدارة، والسائق يشغل GPS من تبويب السائق.', textAlign: TextAlign.center)))
-                              : ListView(padding: const EdgeInsets.all(12), children: [
-                                  if (liveTaxis.isNotEmpty) const Padding(padding: EdgeInsets.only(bottom: 6), child: Text('طاكسيات متصلة الآن (GPS مباشر):', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green))),
-                                  ...liveTaxis.map((t) => Card(child: ListTile(
-                                        leading: const CircleAvatar(backgroundColor: Colors.orange, child: Icon(Icons.local_taxi, color: Colors.white)),
-                                        title: Text('${t.driver ?? ""} — ${t.type ?? ""}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                                        subtitle: Text('رقم السيارة: ${t.num ?? "-"}\nهاتف السائق: ${(t.phone ?? "").isEmpty ? "-" : t.phone}'),
-                                        isThreeLine: true,
-                                        trailing: (t.phone ?? '').isNotEmpty ? ElevatedButton.icon(onPressed: () => call(t.phone!), icon: const Icon(Icons.phone, size: 16), label: const Text('اتصال'), style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white, visualDensity: VisualDensity.compact)) : null,
-                                      ))),
-                                  const Divider(),
-                                  const Padding(padding: EdgeInsets.only(bottom: 6, top: 6), child: Text('كل الطاكسيات المسجلة في البلدية:', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  if (reg.isEmpty) const Text('لا توجد طاكسيات مسجلة بعد.', style: TextStyle(color: Colors.black54)),
-                                  ...reg.map((t) {
-                                    final isLive = liveTaxis.any((l) => l.id == t.id || (l.num ?? '') == t.num);
-                                    return Card(child: ListTile(
-                                      leading: Icon(Icons.local_taxi, color: isLive ? Colors.green : Colors.grey),
-                                      title: Text('${t.driver} — ${t.type}'),
-                                      subtitle: Text('رقم السيارة: ${t.num}\nهاتف السائق: ${t.phone.isEmpty ? "-" : t.phone}'),
-                                      isThreeLine: true,
-                                      trailing: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                        Text(isLive ? 'GPS مباشر' : 'غير متصل', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: isLive ? Colors.green : Colors.grey)),
-                                        if (t.phone.isNotEmpty) IconButton(onPressed: () => call(t.phone), icon: const Icon(Icons.call, color: Colors.green)),
-                                      ]),
-                                    ));
-                                  }),
-                                ]),
-                        )),
-                      ]),
-                    );
-                  },
-                );
+            Timer? tm; List<Live> live = [];
+            @override void initState() { super.initState(); _load(); tm = Timer.periodic(const Duration(seconds:4), (_)=>_load()); }
+            @override void dispose() { tm?.cancel(); super.dispose(); }
+            Future<void> _load() async { final all = await Sync.fetch(); if (mounted) setState(()=>live = all.where((l)=>l.taxi).toList()); }
+            @override Widget build(BuildContext context) => ValueListenableBuilder<int>(valueListenable:DB.ver, builder:(ctx,_,__) {
+              final reg = DB.taxis;
+              return Scaffold(
+                appBar:AppBar(title:Text('سيارات الأجرة — ${live.length} متصل'), centerTitle:true),
+                body:Column(children:[
+                  Expanded(flex:5, child:FlutterMap(options:MapOptions(initialCenter:center, initialZoom:14, minZoom:10, maxZoom:18), children:[
+                    TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName:'dz.metlili.transport'),
+                    MarkerLayer(markers:live.map((t)=>Marker(point:t.pos,width:48,height:48,child:Container(decoration:BoxDecoration(color:Colors.orange.shade700,shape:BoxShape.circle,border:Border.all(color:Colors.white,width:2)),child:const Icon(Icons.local_taxi,color:Colors.white)))).toList()),
+                  ])),
+                  Expanded(flex:4, child:ListView(padding:const EdgeInsets.all(12), children:[
+                    const Text('طاكسي متصل الآن:', style:TextStyle(fontWeight:FontWeight.bold,color:Colors.green)),
+                    if (live.isEmpty) const Text('لا يوجد طاكسي متصل حاليًا', style:TextStyle(color:Colors.black54,fontSize:12)),
+                    ...live.map((t)=>Card(child:ListTile(leading:const Icon(Icons.local_taxi,color:Colors.orange), title:Text('${t.driver??""} — ${t.type??""}'), subtitle:Text('رقم: ${t.num??"-"}\nهاتف: ${(t.phone??"").isEmpty?"-":t.phone}'), trailing:(t.phone??"").isNotEmpty?IconButton(onPressed:()=>call(t.phone!), icon:const Icon(Icons.call,color:Colors.green)):null))),
+                    const Divider(), const Text('كل الطاكسيات المسجلة:', style:TextStyle(fontWeight:FontWeight.bold)),
+                    if (reg.isEmpty) const Text('لا توجد طاكسيات مسجلة — أضفها من الإدارة', style:TextStyle(color:Colors.orange,fontSize:12)),
+                    ...reg.map((t)=>Card(child:ListTile(leading:const Icon(Icons.local_taxi,color:Colors.grey), title:Text('${t.driver} — ${t.type}'), subtitle:Text('رقم: ${t.num}\nهاتف: ${t.phone.isEmpty?"-":t.phone}'), trailing:t.phone.isNotEmpty?IconButton(onPressed:()=>call(t.phone), icon:const Icon(Icons.call,color:Colors.green)):null))),
+                  ])),
+                ]),
+              );
+            });
           }
-
-          class DriverPage extends StatefulWidget {
-            const DriverPage({super.key});
-            @override
-            State<DriverPage> createState() => _DriverPageState();
-          }
-
+          class DriverPage extends StatefulWidget { const DriverPage({super.key}); @override State<DriverPage> createState() => _DriverPageState(); }
           class _DriverPageState extends State<DriverPage> {
-            bool isTaxi = false;
-            int? busId;
-            int? taxiId;
-            bool sending = false;
-            StreamSubscription<Position>? sub;
-            String status = 'متوقف';
-            @override
-            void dispose() {
-              sub?.cancel();
-              super.dispose();
-            }
+            bool isTaxi = false; int? busId, taxiId; bool sending = false; StreamSubscription<Position>? sub; String st = 'متوقف';
+            @override void dispose() { sub?.cancel(); super.dispose(); }
             Future<void> _start() async {
-              if (!await Geolocator.isLocationServiceEnabled()) {
-                setState(() => status = 'شغّل GPS في الهاتف أولاً');
-                return;
-              }
-              var p = await Geolocator.checkPermission();
-              if (p == LocationPermission.denied) {
-                p = await Geolocator.requestPermission();
-              }
-              if (p != LocationPermission.whileInUse && p != LocationPermission.always) {
-                setState(() => status = 'اسمح للتطبيق باستخدام الموقع');
-                return;
-              }
+              if (!await Geolocator.isLocationServiceEnabled()) { setState(()=>st='شغّل GPS في الهاتف أولاً'); return; }
+              var p = await Geolocator.checkPermission(); if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+              if (p != LocationPermission.whileInUse && p != LocationPermission.always) { setState(()=>st='اسمح للتطبيق باستخدام الموقع'); return; }
               if (!isTaxi) {
-                final id = busId ?? (DB.buses.isNotEmpty ? DB.buses.first.id : -1);
-                final b = DB.bus(id);
-                if (b == null) {
-                  setState(() => status = 'أضف حافلة وسائق أولاً من الإدارة');
-                  return;
-                }
-                busId = b.id;
-                DB.busSt[b.id] = 1;
-                await DB.save();
+                final b = DB.bus(busId ?? (DB.buses.isNotEmpty ? DB.buses.first.id : -1));
+                if (b == null) { setState(()=>st='أضف حافلة وسائق أولاً من الإدارة'); return; }
+                busId = b.id; DB.busSt[b.id] = 1; await DB.save();
               } else {
-                final id = taxiId ?? (DB.taxis.isNotEmpty ? DB.taxis.first.id : -1);
-                final t = DB.taxi(id);
-                if (t == null) {
-                  setState(() => status = 'أضف طاكسي وسائق أولاً من الإدارة');
-                  return;
-                }
-                taxiId = t.id;
-                DB.taxiSt[t.id] = 1;
-                await DB.save();
+                final t = DB.taxi(taxiId ?? (DB.taxis.isNotEmpty ? DB.taxis.first.id : -1));
+                if (t == null) { setState(()=>st='أضف طاكسي وسائق أولاً من الإدارة'); return; }
+                taxiId = t.id; DB.taxiSt[t.id] = 1; await DB.save();
               }
-              setState(() {
-                sending = true;
-                status = 'جاري تشغيل GPS وإرسال الموقع...';
-              });
-              try {
-                final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
-                _send(pos);
-              } catch (_) {}
-              sub?.cancel();
-              sub = Geolocator.getPositionStream(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 5)).listen(_send, onError: (_) {});
+              setState(() { sending = true; st = 'جاري تشغيل GPS...'; });
+              try { final pos = await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high)); _send(pos); } catch(_){}
+              sub?.cancel(); sub = Geolocator.getPositionStream(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high, distanceFilter:5)).listen(_send, onError:(_){});
             }
-            void _send(Position pos) {
-              if (!isTaxi) {
-                final id = busId;
-                if (id != null) Sync.sendBusLoc(id, pos);
-              } else {
-                final t = taxiId != null ? DB.taxi(taxiId!) : null;
-                if (t != null) Sync.sendTaxiLoc(t, pos);
-              }
-              if (!mounted) return;
-              setState(() => status = 'يرسل الموقع المباشر (${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)})');
+            void _send(Position p) {
+              if (!isTaxi) { final id = busId; if (id != null) Sync.busLoc(id, p); }
+              else { final t = taxiId != null ? DB.taxi(taxiId!) : null; if (t != null) Sync.taxiLoc(t, p); }
+              if (mounted) setState(()=>st='يرسل الموقع (${p.latitude.toStringAsFixed(4)}, ${p.longitude.toStringAsFixed(4)})');
             }
             Future<void> _stop() async {
-              sub?.cancel();
-              sub = null;
-              if (!isTaxi && busId != null) {
-                DB.busSt[busId!] = 0;
-                await DB.save();
-              }
-              if (isTaxi && taxiId != null) {
-                DB.taxiSt[taxiId!] = 0;
-                await DB.save();
-              }
-              if (mounted) {
-                setState(() {
-                  sending = false;
-                  status = 'تم إيقاف إرسال الموقع';
-                });
-              }
+              sub?.cancel(); sub = null;
+              if (!isTaxi && busId != null) { DB.busSt[busId!] = 0; await DB.save(); }
+              if (isTaxi && taxiId != null) { DB.taxiSt[taxiId!] = 0; await DB.save(); }
+              if (mounted) setState(() { sending = false; st = 'تم الإيقاف'; });
             }
-            @override
-            Widget build(BuildContext context) => ValueListenableBuilder<int>(
-                  valueListenable: DB.ver,
-                  builder: (ctx, _, __) {
-                    final curBusId = (busId != null && DB.buses.any((b) => b.id == busId)) ? busId : (DB.buses.isNotEmpty ? DB.buses.first.id : null);
-                    final curTaxiId = (taxiId != null && DB.taxis.any((t) => t.id == taxiId)) ? taxiId : (DB.taxis.isNotEmpty ? DB.taxis.first.id : null);
-                    final b = curBusId != null ? DB.bus(curBusId) : null;
-                    final t = curTaxiId != null ? DB.taxi(curTaxiId) : null;
-                    return Scaffold(
-                      appBar: AppBar(title: const Text('وضع السائق (GPS)'), centerTitle: true),
-                      body: ListView(padding: const EdgeInsets.all(16), children: [
-                        SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(value: false, label: Text('حافلة'), icon: Icon(Icons.directions_bus)),
-                            ButtonSegment(value: true, label: Text('طاكسي'), icon: Icon(Icons.local_taxi)),
-                          ],
-                          selected: {isTaxi},
-                          onSelectionChanged: sending ? null : (s) {
-                            setState(() {
-                              isTaxi = s.first;
-                              status = 'متوقف';
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        if (!isTaxi) ...[
-                          if (DB.buses.isEmpty)
-                            const Card(color: Color(0xFFFFF3E0), child: Padding(padding: EdgeInsets.all(12), child: Text('لا توجد حافلات مسجلة. أضفها من تبويب الإدارة.')))
-                          else ...[
-                            const Text('اختر الحافلة:', style: TextStyle(fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 8),
-                            DropdownButtonFormField<int>(
-                              value: curBusId,
-                              isExpanded: true,
-                              decoration: const InputDecoration(border: OutlineInputBorder(), prefixIcon: Icon(Icons.directions_bus)),
-                              items: DB.buses.map((b) => DropdownMenuItem(value: b.id, child: Text('${b.driver} — ${b.plate} (خط ${b.routeNum})', overflow: TextOverflow.ellipsis))).toList(),
-                              onChanged: sending ? null : (v) => setState(() => busId = v),
-                            ),
-                            if (b != null) Card(margin: const EdgeInsets.only(top: 12), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('السائق: ${b.driver}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                              Text('هاتف السائق: ${b.driverPhone.isEmpty ? "-" : b.driverPhone}'),
-                              Text('اللوحة: ${b.plate} — الترخيص: ${b.lic}'),
-                              Text('المالك: ${b.owner}'),
-                            ]))),
-                          ],
-                        ] else ...[
-                          if (DB.taxis.isEmpty)
-                            const Card(color: Color(0xFFFFF3E0), child: Padding(padding: EdgeInsets.all(12), child: Text('لا توجد سيارات أجرة مسجلة. أضفها من تبويب الإدارة.')))
-                          else ...[
-                            const Text('اختر الطاكسي:', style: TextStyle(fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 8),
-                            DropdownButtonFormField<int>(
-                              value: curTaxiId,
-                              isExpanded: true,
-                              decoration: const InputDecoration(border: OutlineInputBorder(), prefixIcon: Icon(Icons.local_taxi)),
-                              items: DB.taxis.map((t) => DropdownMenuItem(value: t.id, child: Text('${t.driver} — ${t.type} — ${t.num}', overflow: TextOverflow.ellipsis))).toList(),
-                              onChanged: sending ? null : (v) => setState(() => taxiId = v),
-                            ),
-                            if (t != null) Card(margin: const EdgeInsets.only(top: 12), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('السائق: ${t.driver}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                              Text('نوع السيارة: ${t.type} — الرقم: ${t.num}'),
-                              Text('هاتف السائق: ${t.phone.isEmpty ? "-" : t.phone}'),
-                            ]))),
-                          ],
-                        ],
-                        const SizedBox(height: 24),
-                        Center(child: Column(children: [
-                          Icon(sending ? Icons.gps_fixed : Icons.gps_not_fixed, size: 64, color: sending ? Colors.green : Colors.grey),
-                          const SizedBox(height: 10),
-                          Text(status, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        ])),
-                        const SizedBox(height: 24),
-                        ElevatedButton.icon(onPressed: sending ? null : _start, icon: const Icon(Icons.play_arrow), label: const Text('تشغيل مشاركة الموقع (GPS)'), style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(16), backgroundColor: Colors.green, foregroundColor: Colors.white)),
-                        const SizedBox(height: 10),
-                        ElevatedButton.icon(onPressed: sending ? _stop : null, icon: const Icon(Icons.stop), label: const Text('إيقاف المشاركة'), style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(16), backgroundColor: Colors.red, foregroundColor: Colors.white)),
-                      ]),
-                    );
-                  },
-                );
+            @override Widget build(BuildContext context) => ValueListenableBuilder<int>(valueListenable:DB.ver, builder:(ctx,_,__) {
+              final cb = (busId != null && DB.buses.any((b)=>b.id==busId)) ? busId : (DB.buses.isNotEmpty ? DB.buses.first.id : null);
+              final ct = (taxiId != null && DB.taxis.any((t)=>t.id==taxiId)) ? taxiId : (DB.taxis.isNotEmpty ? DB.taxis.first.id : null);
+              return Scaffold(
+                appBar:AppBar(title:const Text('وضع السائق'), centerTitle:true),
+                body:ListView(padding:const EdgeInsets.all(16), children:[
+                  SegmentedButton<bool>(segments:const [ButtonSegment(value:false,label:Text('حافلة'),icon:Icon(Icons.directions_bus)), ButtonSegment(value:true,label:Text('طاكسي'),icon:Icon(Icons.local_taxi))], selected:{isTaxi}, onSelectionChanged:sending?null:(s)=>setState((){isTaxi=s.first; st='متوقف';})),
+                  const SizedBox(height:16),
+                  if (!isTaxi) ...[
+                    if (DB.buses.isEmpty) const Text('لا توجد حافلات — أضفها من الإدارة', style:TextStyle(color:Colors.orange)) else ...[
+                      DropdownButtonFormField<int>(value:cb, isExpanded:true, decoration:const InputDecoration(border:OutlineInputBorder(),labelText:'اختر الحافلة'), items:DB.buses.map((b)=>DropdownMenuItem(value:b.id, child:Text('${b.driver} — ${b.plate}'))).toList(), onChanged:sending?null:(v)=>setState(()=>busId=v)),
+                    ]
+                  ] else ...[
+                    if (DB.taxis.isEmpty) const Text('لا توجد طاكسي — أضفها من الإدارة', style:TextStyle(color:Colors.orange)) else ...[
+                      DropdownButtonFormField<int>(value:ct, isExpanded:true, decoration:const InputDecoration(border:OutlineInputBorder(),labelText:'اختر الطاكسي'), items:DB.taxis.map((t)=>DropdownMenuItem(value:t.id, child:Text('${t.driver} — ${t.num}'))).toList(), onChanged:sending?null:(v)=>setState(()=>taxiId=v)),
+                    ]
+                  ],
+                  const SizedBox(height:24),
+                  Center(child:Column(children:[Icon(sending?Icons.gps_fixed:Icons.gps_not_fixed, size:64, color:sending?Colors.green:Colors.grey), const SizedBox(height:8), Text(st, textAlign:TextAlign.center, style:const TextStyle(fontWeight:FontWeight.bold))])),
+                  const SizedBox(height:24),
+                  ElevatedButton.icon(onPressed:sending?null:_start, icon:const Icon(Icons.play_arrow), label:const Text('تشغيل مشاركة الموقع (GPS)'), style:ElevatedButton.styleFrom(padding:const EdgeInsets.all(16), backgroundColor:Colors.green, foregroundColor:Colors.white)),
+                  const SizedBox(height:8),
+                  ElevatedButton.icon(onPressed:sending?_stop:null, icon:const Icon(Icons.stop), label:const Text('إيقاف'), style:ElevatedButton.styleFrom(padding:const EdgeInsets.all(16), backgroundColor:Colors.red, foregroundColor:Colors.white)),
+                ]),
+              );
+            });
           }
-
           class AdminPage extends StatelessWidget {
             const AdminPage({super.key});
-            @override
-            Widget build(BuildContext context) => ValueListenableBuilder<int>(
-                  valueListenable: DB.ver,
-                  builder: (ctx, _, __) {
-                    return Scaffold(
-                      appBar: AppBar(title: const Text('الإدارة — سمير بن مسعود'), centerTitle: true),
-                      body: ListView(padding: const EdgeInsets.all(12), children: [
-                        const Card(color: Color(0xFFE3F2FD), child: Padding(padding: EdgeInsets.all(12), child: Text('من هنا أنت أو المسير تدخل وتعدّل كل شيء: أسماء الخطوط وأرقامها، الحافلات والسائقين، وسيارات الأجرة.', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12)))),
-                        const SizedBox(height: 8),
-                        Card(child: ExpansionTile(initiallyExpanded: true, leading: const Icon(Icons.route, color: Color(0xFF1976D2)), title: Text('الخطوط وأسماؤها (${DB.routes.length})'), children: [
-                          ...DB.routes.map((r) => ListTile(
-                                leading: CircleAvatar(backgroundColor: Color(r.color), radius: 16, child: Text(r.num, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold))),
-                                title: Text(r.name),
-                                subtitle: Text('رقم الخط: ${r.num} • ${r.stops.length} مواقف'),
-                                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                                  IconButton(icon: const Icon(Icons.edit, color: Colors.blue), onPressed: () => Navigator.push(ctx, MaterialPageRoute(builder: (_) => RouteEdit(r)))),
-                                  IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: () => DB.delRoute(r.id)),
-                                ]),
-                              )),
-                          Padding(padding: const EdgeInsets.all(8), child: OutlinedButton.icon(onPressed: () => Navigator.push(ctx, MaterialPageRoute(builder: (_) => const RouteEdit(null))), icon: const Icon(Icons.add), label: const Text('إضافة / تعديل اسم خط جديد'))),
-                        ])),
-                        const SizedBox(height: 8),
-                        Card(child: ExpansionTile(initiallyExpanded: true, leading: const Icon(Icons.directions_bus, color: Color(0xFF1976D2)), title: Text('الحافلات والسائقون (${DB.buses.length})'), children: [
-                          if (DB.buses.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('لا توجد حافلات بعد. اضغط الزر تحت لإضافة أول حافلة وسائق.', style: TextStyle(color: Colors.black54))),
-                          ...DB.buses.map((b) => ListTile(
-                                leading: const Icon(Icons.directions_bus, color: Colors.green),
-                                title: Text('${b.driver} — ${b.plate}'),
-                                subtitle: Text('هاتف السائق: ${b.driverPhone.isEmpty ? "-" : b.driverPhone}\nالخط: ${b.routeNum} • الترخيص: ${b.lic} • المالك: ${b.owner}'),
-                                isThreeLine: true,
-                                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                                  IconButton(icon: const Icon(Icons.edit, color: Colors.blue), onPressed: () => Navigator.push(ctx, MaterialPageRoute(builder: (_) => BusEdit(b)))),
-                                  IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: () => DB.delBus(b.id)),
-                                ]),
-                              )),
-                          Padding(padding: const EdgeInsets.all(8), child: OutlinedButton.icon(onPressed: () => Navigator.push(ctx, MaterialPageRoute(builder: (_) => const BusEdit(null))), icon: const Icon(Icons.add), label: const Text('إضافة حافلة وسائق جديد'))),
-                        ])),
-                        const SizedBox(height: 8),
-                        Card(child: ExpansionTile(initiallyExpanded: true, leading: const Icon(Icons.local_taxi, color: Colors.orange), title: Text('سيارات الأجرة — طاكسي (${DB.taxis.length})'), children: [
-                          if (DB.taxis.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('لا توجد سيارات أجرة بعد. اضغط الزر تحت لإضافة طاكسي وسائق.', style: TextStyle(color: Colors.black54))),
-                          ...DB.taxis.map((t) => ListTile(
-                                leading: const Icon(Icons.local_taxi, color: Colors.orange),
-                                title: Text('${t.driver} — ${t.type}'),
-                                subtitle: Text('رقم السيارة: ${t.num}\nهاتف السائق: ${t.phone.isEmpty ? "-" : t.phone}'),
-                                isThreeLine: true,
-                                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                                  IconButton(icon: const Icon(Icons.edit, color: Colors.blue), onPressed: () => Navigator.push(ctx, MaterialPageRoute(builder: (_) => TaxiEdit(t)))),
-                                  IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: () => DB.delTaxi(t.id)),
-                                ]),
-                              )),
-                          Padding(padding: const EdgeInsets.all(8), child: OutlinedButton.icon(onPressed: () => Navigator.push(ctx, MaterialPageRoute(builder: (_) => const TaxiEdit(null))), icon: const Icon(Icons.add), label: const Text('إضافة سيارة أجرة وسائق جديد'))),
-                        ])),
-                        const SizedBox(height: 8),
-                        const Card(child: ListTile(leading: Icon(Icons.verified_user, color: Color(0xFF1976D2)), title: Text('صاحب التطبيق: سمير بن مسعود'), subtitle: Text('بلدية متليلي الشعانبة — ولاية غرداية'))),
-                      ]),
-                    );
-                  },
-                );
-          }
-
-          class RouteEdit extends StatefulWidget {
-            final Route? route;
-            const RouteEdit(this.route, {super.key});
-            @override
-            State<RouteEdit> createState() => _RouteEditState();
-          }
-
-          class _RouteEditState extends State<RouteEdit> {
-            final f = GlobalKey<FormState>();
-            late TextEditingController num, name;
-            int color = 0xFF1976D2;
-            final colors = [0xFF1976D2, 0xFFD32F2F, 0xFF388E3C, 0xFFF57C00, 0xFF7B1FA2, 0xFF00838F];
-            @override
-            void initState() {
-              super.initState();
-              num = TextEditingController(text: widget.route?.num ?? '');
-              name = TextEditingController(text: widget.route?.name ?? '');
-              color = widget.route?.color ?? 0xFF1976D2;
-            }
-            @override
-            void dispose() {
-              num.dispose();
-              name.dispose();
-              super.dispose();
-            }
-            Future<void> _save() async {
-              if (!f.currentState!.validate()) return;
-              if (widget.route == null) {
-                await DB.saveRoute(Route(0, num.text.trim(), name.text.trim(), color, defaultRoutes.first.stops));
-              } else {
-                await DB.saveRoute(widget.route!.copyWith(num: num.text.trim(), name: name.text.trim(), color: color));
-              }
-              if (mounted) Navigator.pop(context);
-            }
-            @override
-            Widget build(BuildContext context) => Scaffold(
-                  appBar: AppBar(title: Text(widget.route == null ? 'إضافة خط جديد' : 'تعديل اسم ورقم الخط'), centerTitle: true),
-                  body: Form(key: f, child: ListView(padding: const EdgeInsets.all(16), children: [
-                    TextFormField(controller: num, decoration: const InputDecoration(labelText: 'رقم الخط (مثال: 01 أو 05)', border: OutlineInputBorder()), validator: (v) => (v == null || v.trim().isEmpty) ? 'مطلوب' : null),
-                    const SizedBox(height: 12),
-                    TextFormField(controller: name, decoration: const InputDecoration(labelText: 'اسم الخط (مثال: خط المركز - تيمكرت)', border: OutlineInputBorder()), validator: (v) => (v == null || v.trim().isEmpty) ? 'مطلوب' : null),
-                    const SizedBox(height: 16),
-                    const Text('لون الخط:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    Wrap(spacing: 8, children: colors.map((c) => GestureDetector(onTap: () => setState(() => color = c), child: CircleAvatar(radius: 20, backgroundColor: Color(c), child: color == c ? const Icon(Icons.check, color: Colors.white) : null))).toList()),
-                    const SizedBox(height: 24),
-                    ElevatedButton.icon(onPressed: _save, icon: const Icon(Icons.save), label: const Text('حفظ الخط'), style: ElevatedButton.styleFrom(padding: const EdgeInsets.all(16), backgroundColor: Colors.green, foregroundColor: Colors.white)),
+            @override Widget build(BuildContext context) => ValueListenableBuilder<int>(valueListenable:DB.ver, builder:(ctx,_,__) {
+              return Scaffold(
+                appBar:AppBar(title:const Text('الإدارة — سمير بن مسعود'), centerTitle:true),
+                body:ListView(padding:const EdgeInsets.all(12), children:[
+                  const Card(color:Color(0xFFE3F2FD), child:Padding(padding:EdgeInsets.all(12), child:Text('أضف وعدّل الخطوط، الحافلات، السائقين، والطاكسي.', style:TextStyle(fontSize:12,fontWeight:FontWeight.bold)))),
+                  Card(child:ExpansionTile(initiallyExpanded:true, leading:const Icon(Icons.route), title:Text('الخطوط (${DB.routes.length})'), children:[
+                    ...DB.routes.map((r)=>ListTile(leading:CircleAvatar(backgroundColor:Color(r.col),child:Text(r.num,style:const TextStyle(color:Colors.white,fontSize:11))), title:Text(r.name), subtitle:Text('رقم: ${r.num}'), trailing:Row(mainAxisSize:MainAxisSize.min, children:[IconButton(icon:const Icon(Icons.edit,color:Colors.blue), onPressed:()=>Navigator.push(ctx, MaterialPageRoute(builder:(_)=>RouteEdit(r)))), IconButton(icon:const Icon(Icons.delete,color:Colors.red), onPressed:()=>DB.delRoute(r.id))]))),
+                    TextButton.icon(onPressed:()=>Navigator.push(ctx, MaterialPageRoute(builder:(_)=>const RouteEdit(null))), icon:const Icon(Icons.add), label:const Text('إضافة خط')),
                   ])),
-                );
+                  Card(child:ExpansionTile(initiallyExpanded:true, leading:const Icon(Icons.directions_bus), title:Text('الحافلات والسائقون (${DB.buses.length})'), children:[
+                    ...DB.buses.map((b)=>ListTile(leading:const Icon(Icons.directions_bus,color:Colors.green), title:Text('${b.driver} — ${b.plate}'), subtitle:Text('هاتف: ${b.driverPhone}\nالخط: ${b.routeNum}'), isThreeLine:true, trailing:Row(mainAxisSize:MainAxisSize.min, children:[IconButton(icon:const Icon(Icons.edit,color:Colors.blue), onPressed:()=>Navigator.push(ctx, MaterialPageRoute(builder:(_)=>BusEdit(b)))), IconButton(icon:const Icon(Icons.delete,color:Colors.red), onPressed:()=>DB.delBus(b.id))]))),
+                    TextButton.icon(onPressed:()=>Navigator.push(ctx, MaterialPageRoute(builder:(_)=>const BusEdit(null))), icon:const Icon(Icons.add), label:const Text('إضافة حافلة وسائق')),
+                  ])),
+                  Card(child:ExpansionTile(initiallyExpanded:true, leading:const Icon(Icons.local_taxi,color:Colors.orange), title:Text('سيارات الأجرة (${DB.taxis.length})'), children:[
+                    ...DB.taxis.map((t)=>ListTile(leading:const Icon(Icons.local_taxi,color:Colors.orange), title:Text('${t.driver} — ${t.type}'), subtitle:Text('رقم: ${t.num}\nهاتف: ${t.phone}'), isThreeLine:true, trailing:Row(mainAxisSize:MainAxisSize.min, children:[IconButton(icon:const Icon(Icons.edit,color:Colors.blue), onPressed:()=>Navigator.push(ctx, MaterialPageRoute(builder:(_)=>TaxiEdit(t)))), IconButton(icon:const Icon(Icons.delete,color:Colors.red), onPressed:()=>DB.delTaxi(t.id))]))),
+                    TextButton.icon(onPressed:()=>Navigator.push(ctx, MaterialPageRoute(builder:(_)=>const TaxiEdit(null))), icon:const Icon(Icons.add), label:const Text('إضافة طاكسي وسائق')),
+                  ])),
+                ]),
+              );
+            });
           }
-
-          class BusEdit extends StatefulWidget {
-            final Bus? bus;
-            const BusEdit(this.bus, {super.key});
-            @override
-            State<BusEdit> createState() => _BusEditState();
+          class RouteEdit extends StatefulWidget { final BusRoute? r; const RouteEdit(this.r,{super.key}); @override State<RouteEdit> createState()=>_RouteEditState(); }
+          class _RouteEditState extends State<RouteEdit> {
+            late TextEditingController n, t;
+            @override void initState() { super.initState(); n=TextEditingController(text:widget.r?.num??''); t=TextEditingController(text:widget.r?.name??''); }
+            @override void dispose() { n.dispose(); t.dispose(); super.dispose(); }
+            @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.r==null?'إضافة خط':'تعديل خط')), body:ListView(padding:const EdgeInsets.all(16), children:[
+              TextField(controller:n, decoration:const InputDecoration(labelText:'رقم الخط', border:OutlineInputBorder())), const SizedBox(height:12),
+              TextField(controller:t, decoration:const InputDecoration(labelText:'اسم الخط', border:OutlineInputBorder())), const SizedBox(height:24),
+              ElevatedButton(onPressed:() async { if(n.text.trim().isEmpty||t.text.trim().isEmpty) return; if(widget.r==null) await DB.saveRoute(BusRoute(0,n.text.trim(),t.text.trim(),0xFF1976D2,defRoutes.first.stops)); else await DB.saveRoute(widget.r!.copyWith(num:n.text.trim(),name:t.text.trim())); if(context.mounted) Navigator.pop(context); }, child:const Text('حفظ')),
+            ]));
           }
-
+          class BusEdit extends StatefulWidget { final Bus? b; const BusEdit(this.b,{super.key}); @override State<BusEdit> createState()=>_BusEditState(); }
           class _BusEditState extends State<BusEdit> {
-            final f = GlobalKey<FormState>();
-            late int routeId;
-            late TextEditingController routeNum, plate, lic, driver, driverPhone, owner, ownerPhone, busPhone;
-            @override
-            void initState() {
-              super.initState();
-              final b = widget.bus;
-              routeId = b?.routeId ?? (DB.routes.isNotEmpty ? DB.routes.first.id : 1);
-              if (DB.routes.isNotEmpty && !DB.routes.any((r) => r.id == routeId))
+            late int rid; late TextEditingController rn, pl, li, dr, dp, ow, op, bp;
+            @override void initState() { super.initState(); final b=widget.b; rid=b?.routeId??(DB.routes.isNotEmpty?DB.routes.first.id:1); rn=TextEditingController(text:b?.routeNum??'01'); pl=TextEditingController(text:b?.plate??''); li=TextEditingController(text:b?.lic??''); dr=TextEditingController(text:b?.driver??''); dp=TextEditingController(text:b?.driverPhone??''); ow=TextEditingController(text:b?.owner??''); op=TextEditingController(text:b?.ownerPhone??''); bp=TextEditingController(text:b?.busPhone??''); }
+            @override void dispose() { rn.dispose();pl.dispose();li.dispose();dr.dispose();dp.dispose();ow.dispose();op.dispose();bp.dispose();super.dispose(); }
+            Widget f(TextEditingController c, String l, {bool num=false}) => TextField(controller:c, keyboardType:num?TextInputType.phone:null, decoration:InputDecoration(labelText:l, border:const OutlineInputBorder()));
+            @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.b==null?'إضافة حافلة وسائق':'تعديل حافلة')), body:ListView(padding:const EdgeInsets.all(16), children:[
+              f(rn,'رقم الخط'), const SizedBox(height:10), f(pl,'رقم اللوحة'), const SizedBox(height:10), f(li,'رقم الترخيص'), const SizedBox(height:10),
+              f(dr,'اسم السائق'), const SizedBox(height:10), f(dp,'هاتف السائق', num:true), const SizedBox(height:10),
+              f(ow,'اسم المالك'), const SizedBox(height:10), f(op,'هاتف المالك', num:true), const SizedBox(height:10), f(bp,'هاتف الحافلة', num:true),
+              const SizedBox(height:20), ElevatedButton(onPressed:() async { final b=Bus(id:widget.b?.id??0, routeId:rid, routeNum:rn.text.trim(), plate:pl.text.trim(), lic:li.text.trim(), driver:dr.text.trim(), driverPhone:dp.text.trim(), owner:ow.text.trim(), ownerPhone:op.text.trim(), busPhone:bp.text.trim()); await DB.saveBus(b); if(context.mounted) Navigator.pop(context); }, child:const Text('حفظ')),
+            ]));
+          }
+          class TaxiEdit extends StatefulWidget { final Taxi? t; const TaxiEdit(this.t,{super.key}); @override State<TaxiEdit> createState()=>_TaxiEditState(); }
+          class _TaxiEditState extends State<TaxiEdit> {
+            late TextEditingController dr, ph, ty, nu;
+            @override void initState() { super.initState(); dr=TextEditingController(text:widget.t?.driver??''); ph=TextEditingController(text:widget.t?.phone??''); ty=TextEditingController(text:widget.t?.type??''); nu=TextEditingController(text:widget.t?.num??''); }
+            @override void dispose() { dr.dispose();ph.dispose();ty.dispose();nu.dispose();super.dispose(); }
+            Widget f(TextEditingController c, String l, {bool num=false}) => TextField(controller:c, keyboardType:num?TextInputType.phone:null, decoration:InputDecoration(labelText:l, border:const OutlineInputBorder()));
+            @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.t==null?'إضافة طاكسي وسائق':'تعديل طاكسي')), body:ListView(padding:const EdgeInsets.all(16), children:[
+              f(dr,'اسم السائق'), const SizedBox(height:10), f(ph,'هاتف السائق', num:true), const SizedBox(height:10),
+              f(ty,'نوع السيارة (صني/كليو...)'), const SizedBox(height:10), f(nu,'رقم السيارة'),
+              const SizedBox(height:20), ElevatedButton(onPressed:() async { final t=Taxi(id:widget.t?.id??0, driver:dr.text.trim(), phone:ph.text.trim(), type:ty.text.trim(), num:nu.text.trim()); await DB.saveTaxi(t); if(context.mounted) Navigator.pop(context); }, child:const Text('حفظ')),
+            ]));
+          }
+          EOF
+          python3 -c "
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p,encoding='utf-8').read()
+          e='''    <uses-permission android:name=\"android.permission.INTERNET\"/>
+              <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>
+              <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>
+              <queries><intent><action android:name=\"android.intent.action.DIAL\"/><data android:scheme=\"tel\"/></intent></queries>
+          '''
+          s=s.replace('<application', e+'    <application', 1)
+          s=s.replace('android:label=\"metlili_transport\"', 'android:label=\"نقل متليلي\"')
+          open(p,'w',encoding='utf-8').write(s)
+          "
+      - name: Get packages and Build APK
+        script: |
+          flutter pub get
+          flutter build apk --release
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
