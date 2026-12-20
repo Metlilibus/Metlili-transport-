@@ -6,6 +6,9 @@ workflows:
     environment:
       flutter: stable
     scripts:
+      - name: Accept Android licenses
+        script: |
+          yes | flutter doctor --android-licenses || true
       - name: Generate project
         script: |
           mv pubspec.yaml _p.bak
