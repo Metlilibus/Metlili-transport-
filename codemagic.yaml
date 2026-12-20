@@ -6,9 +6,12 @@ workflows:
     environment:
       flutter: stable
     scripts:
-      - name: Accept Android licenses
+      - name: Install Android SDK Platform 36 and accept licenses
         script: |
-          yes | flutter doctor --android-licenses || true
+          export ANDROID_HOME=/usr/local/share/android-sdk
+          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin
+          yes | sdkmanager --licenses || true
+          sdkmanager "platforms;android-36" || true
       - name: Generate project
         script: |
           mv pubspec.yaml _p.bak
