@@ -670,8 +670,15 @@ workflows:
           "
       - name: Get packages and Build APK
         script: |
-          flutter clean
-          flutter pub get
-          flutter build apk --release --no-shrink || flutter build apk --debug
+          python3 -c "
+p='lib/main.dart'
+s=open(p,encoding='utf-8').read()
+s=s.replace('locationSettings:const LocationSettings(accuracy:LocationAccuracy.high)','desiredAccuracy:LocationAccuracy.high')
+s=s.replace('locationSettings:const LocationSettings(accuracy:LocationAccuracy.high, distanceFilter:5)','desiredAccuracy:LocationAccuracy.high, distanceFilter:5')
+open(p,'w',encoding='utf-8').write(s)
+"
+flutter clean
+flutter pub get
+flutter build apk --release
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
