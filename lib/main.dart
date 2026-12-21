@@ -252,8 +252,12 @@ class _DriverPageState extends State<DriverPage> {
     }catch(_){}
     sub?.cancel();
     sub=Geolocator.getPositionStream(
-      desiredAccuracy:LocationAccuracy.high,distanceFilter:5
-    ).listen(_send,onError:(_){});
+    sub = Geolocator.getPositionStream(
+  locationSettings: const LocationSettings(
+    accuracy: LocationAccuracy.high,
+    distanceFilter: 5,
+  ),
+).listen(_send, onError: (_) {});
   }
   void _send(Position p){
     if(!taxi){
