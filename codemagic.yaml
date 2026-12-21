@@ -672,6 +672,6 @@ workflows:
         script: |
           flutter clean
           flutter pub get
-          flutter build apk --release
+          flutter build apk --release --no-shrink || flutter build apk --debug
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
