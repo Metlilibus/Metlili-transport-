@@ -1,20 +1,40 @@
 workflows:
   android-apk:
-    name: Build Android APK
+    name: Build Debug APK
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
       flutter: stable
     scripts:
-      - name: Build Debug APK
+      - name: Accept licenses and Build APK
         script: |
           mv pubspec.yaml _p.bak
           cp lib/main.dart _m.bak
           flutter create --project-name metlili_transport --org dz.metlili.transport --platforms android .
           mv _p.bak pubspec.yaml
           cp _m.bak lib/main.dart
+
+          export ANDROID_HOME="/usr/local/share/android-sdk"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" || true
+
           echo "flutter.minSdkVersion=21" >> android/local.properties
+
           python3 -c "
+          import glob
+          for f in glob.glob('android/app/build.gradle*'):
+              s=open(f,encoding='utf-8').read()
+              s=s.replace('compileSdk = flutter.compileSdkVersion','compileSdk = 35')
+              s=s.replace('compileSdkVersion flutter.compileSdkVersion','compileSdkVersion 35')
+              s=s.replace('targetSdk = flutter.targetSdkVersion','targetSdk = 35')
+              s=s.replace('targetSdkVersion flutter.targetSdkVersion','targetSdkVersion 35')
+              s=s.replace('minSdk = flutter.minSdkVersion','minSdk = 21')
+              s=s.replace('minSdkVersion flutter.minSdkVersion','minSdkVersion 21')
+              s=s.replace('ndkVersion = flutter.ndkVersion','// ndkVersion')
+              s=s.replace('ndkVersion flutter.ndkVersion','// ndkVersion')
+              open(f,'w',encoding='utf-8').write(s)
+
           p='android/app/src/main/AndroidManifest.xml'
           s=open(p,encoding='utf-8').read()
           e='<uses-permission android:name=\"android.permission.INTERNET\"/><uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/><uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/><queries><intent><action android:name=\"android.intent.action.DIAL\"/><data android:scheme=\"tel\"/></intent></queries>'
